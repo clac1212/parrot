@@ -1,6 +1,6 @@
 # Fork ADR-008 :: Pause media while dictating
 
-Last updated: `2026.10.01`
+Last updated: `2026.11.30`
 
 > When a dictation starts while media plays (Spotify, Music, a browser
 > video), Parrot pauses it, and resumes it when the key is released. Only what
@@ -47,6 +47,15 @@ press); `send` takes ~20 ms. The adapter's README lists macOS 27.0 as tested.
 
 - A `perl` process runs alongside Parrot (terminated when Parrot quits;
   restarted up to five times if it exits).
+- **The stream's pipe is read until its end, then let go (2026-11-30).**
+  The user found Parrot at ~198 % CPU, two full cores, for 2.5 days. The
+  stream had exited 4 minutes after a launch and was restarted, but the old
+  pipe's `readabilityHandler` stayed set: at end of file `FileHandle` calls
+  it again and again with no data (841,000 times a second, reproduced
+  apart), and each call made a Swift task for the main thread. Sampled with
+  `sample`: all the time in that handler. `MediaPause.read` now removes the
+  handler on the first empty read (tested). The log says why a stream
+  exits (« media: adapter stream exited (status N) »), never what played.
 - This relies on Apple not closing the perl loophole; the adapter's author
   tracks each macOS release. If it breaks, dictation is unaffected: nothing
   pauses.

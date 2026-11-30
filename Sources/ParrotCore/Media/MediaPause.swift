@@ -76,18 +76,34 @@ final class MediaPause {
         let out = Pipe()
         process.standardOutput = out
         process.standardError = FileHandle.nullDevice
-        out.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
+        Self.read(out.fileHandleForReading) { [weak self] data in
             Task { @MainActor in self?.received(data) }
         }
-        process.terminationHandler = { [weak self] _ in
-            Task { @MainActor in self?.streamEnded() }
+        process.terminationHandler = { [weak self] process in
+            let status = process.terminationStatus
+            let signal = process.terminationReason == .uncaughtSignal
+            Task { @MainActor in self?.streamEnded(status: status, signal: signal) }
         }
         do {
             try process.run()
             stream = process
         } catch {
             Log.error("media: could not start the adapter: \(error)")
+        }
+    }
+
+    /// Hands each chunk `handle` reads to `received`, until the end of the
+    /// file. There the handler must go: at EOF FileHandle calls it again and
+    /// again with nothing (841,000 times a second, measured 2026-11-30), and
+    /// a stream that had exited kept Parrot at two full cores for days.
+    nonisolated static func read(_ handle: FileHandle, _ received: @escaping @Sendable (Data) -> Void) {
+        handle.readabilityHandler = { handle in
+            let data = handle.availableData
+            guard !data.isEmpty else {
+                handle.readabilityHandler = nil
+                return
+            }
+            received(data)
         }
     }
 
@@ -100,7 +116,9 @@ final class MediaPause {
         }
     }
 
-    private func streamEnded() {
+    private func streamEnded(status: Int32, signal: Bool) {
+        // Why it stops, to find out (it did 4 min after a launch, 2026-11-27).
+        Log.info("media: adapter stream exited (\(signal ? "signal" : "status") \(status))")
         stream = nil
         nowPlaying = NowPlaying()
         guard restarts < Self.maxRestarts else {
