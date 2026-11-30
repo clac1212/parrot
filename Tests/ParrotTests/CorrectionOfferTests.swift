@@ -282,6 +282,18 @@ final class NotchOffersTests: XCTestCase {
         XCTAssertEqual(refused, 1)
     }
 
+    /// The notch listens to the mouse only while a correction waits: a
+    /// global monitor wakes Parrot at every move in every app (fork-023).
+    func testTheNotchListensToTheMouseOnlyWhileACorrectionWaits() {
+        let pending = PendingCorrections(record: { _, _ in })
+        let hover = NotchHover(pending: pending, wanted: { true }, onRest: {})
+        XCTAssertFalse(hover.isListening)
+        let item = pending.add([.init(wrong: "pip", right: "Peep")])[0]
+        XCTAssertTrue(hover.isListening)
+        pending.answer(item, accepted: false)
+        XCTAssertFalse(hover.isListening)
+    }
+
     func testAnswerAll() {
         var answers: [Bool] = []
         let pending = PendingCorrections(record: { answers.append($1) })

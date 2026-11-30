@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// What the notch shows of the pending corrections (fork-019), and when.
@@ -483,6 +484,10 @@ final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
 /// Watches the pointer over the notch while nothing is shown: a global
 /// monitor (mouse moves in other apps; no permission needed for the mouse),
 /// a test against the notch's rectangle, and a short dwell.
+///
+/// The monitor is there only while a correction is pending (2 min at most):
+/// every mouse move in every app wakes Parrot, 1.2 % of a core while the
+/// mouse moves against 0.05 % still (measured 2026-11-30, fork-023).
 @MainActor
 final class NotchHover {
     private var monitor: Any?
@@ -490,13 +495,31 @@ final class NotchHover {
     private var generation = 0
     private let onRest: () -> Void
     private let wanted: () -> Bool
+    private var watching: AnyCancellable?
 
-    /// `wanted` is asked at each move: no pending correction, no test.
-    init(wanted: @escaping () -> Bool, onRest: @escaping () -> Void) {
+    /// Listens while `pending` holds a correction; `wanted` is asked at
+    /// each move (nothing shown on the notch).
+    init(pending: PendingCorrections, wanted: @escaping () -> Bool, onRest: @escaping () -> Void) {
         self.wanted = wanted
         self.onRest = onRest
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
-            MainActor.assumeIsolated { self?.moved() }
+        watching = pending.$items.sink { [weak self] items in
+            MainActor.assumeIsolated { self?.listen(!items.isEmpty) }
+        }
+    }
+
+    /// Whether the global monitor is installed, for the tests.
+    var isListening: Bool { monitor != nil }
+
+    private func listen(_ on: Bool) {
+        if on, monitor == nil {
+            monitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
+                MainActor.assumeIsolated { self?.moved() }
+            }
+        } else if !on, let installed = monitor {
+            NSEvent.removeMonitor(installed)
+            monitor = nil
+            inside = false
+            generation += 1
         }
     }
 

@@ -76,6 +76,7 @@ step, so they won't feel complexity creep: **it's your job to push back.**
   - [fork-020](docs/decisions/fork-020-no-voice-isolation.md) — **rejected**: voice isolation before transcription — Apple's `AUSoundIsolation` makes Parakeet 3–5× worse, noisy or clean
   - [fork-021](docs/decisions/fork-021-last-word-after-the-key.md) — released while the voice is still on, the recording goes on until 150 ms of silence (400 ms at most); released in silence, it stops at once
   - [fork-022](docs/decisions/fork-022-no-fluid-speech-pro.md) — **rejected**: FluidVoice's Fluid Speech Pro instead of Parakeet Ultra — about 2× the errors on the user's dictations, noisy or clean; Mini is English only
+  - [fork-023](docs/decisions/fork-023-performance-pass.md) — at rest: the notch watches the mouse only while a correction waits (1.2 % → 0.015 % of a core while the mouse moves), SIGTERM quits cleanly (no orphaned media stream), an hourly `health:` line of the CPU used
 
 ## Commands
 

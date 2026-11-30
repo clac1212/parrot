@@ -46,7 +46,7 @@ final class NotchOverlay {
         offers.dismiss = { [weak self] in self?.hide() }
         offers.isBusy = { [weak self] in self?.dictating ?? false }
         offers.pointerInside = { [offers] in offers.pointerOnShown() }
-        hover = NotchHover(wanted: { [offers] in offers.mode == .none && !offers.pending.items.isEmpty }) { [offers] in
+        hover = NotchHover(pending: offers.pending, wanted: { [offers] in offers.mode == .none }) { [offers] in
             offers.pointerOnNotch()
         }
     }

@@ -228,6 +228,16 @@ public enum Daemon {
         }
         sigint.resume()
         signal(SIGINT, SIG_IGN)
+        // Fork (fork-023): a SIGTERM (launchd, the install script) quits the
+        // same way, so the media stream is stopped too, not left orphaned.
+        let sigterm = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        sigterm.setEventHandler {
+            monitor.stop()
+            NSApp.terminate(nil)
+        }
+        sigterm.resume()
+        signal(SIGTERM, SIG_IGN)
+        _ = SelfCheck()  // fork-023: an hourly line of the CPU used
 
         Log.info("model: \(model.id) · inject: \(options.injectMode.rawValue) · ^C to quit")
         app.run()

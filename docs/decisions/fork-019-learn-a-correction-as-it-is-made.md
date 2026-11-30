@@ -126,7 +126,9 @@ right model. The user chose it: « Oui, ça me va demander d'abord. »
   (2026-11-19). While something is shown, one test says where the pointer
   is: the notch and the rows as one rectangle, read every 50 ms. When
   nothing is shown, a global mouse-moved monitor watches the notch's
-  rectangle; mouse monitoring needs no permission. Nothing shows at rest:
+  rectangle, only while a correction waits (fork-023: always on, it cost
+  1.2 % of a core whenever the mouse moved); mouse monitoring needs no
+  permission. Nothing shows at rest:
   no badge.
   - The first version had two tests: SwiftUI's hover on the rows, and the
     notch monitor only while nothing was shown. The pointer on the notch
