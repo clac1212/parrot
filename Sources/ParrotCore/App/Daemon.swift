@@ -172,7 +172,15 @@ public enum Daemon {
         // or a hand edit of settings.json (#41). CLI flags only set the
         // starting values of a foreground run.
         RecordingCorpus.isEnabled = { settings.current.corpus.enabled }  // fork-003
+        Microphones.chosen = settings.current.audio.microphone  // fork-024
+        if let overlay {
+            MicrophoneRelay.onSource = { kind in Task { @MainActor in overlay.setSource(kind) } }
+        }
         settings.observe { old, new in
+            if old.audio.microphone != new.audio.microphone {
+                Microphones.chosen = new.audio.microphone
+                Log.info("input: microphone chosen in the panel")
+            }
             if old.hotkey != new.hotkey {
                 if options.hotkey != nil {
                     Log.info("hotkey: \(new.hotkey.key.rawValue) saved; --hotkey \(monitor.key.rawValue) stays in effect for this run")

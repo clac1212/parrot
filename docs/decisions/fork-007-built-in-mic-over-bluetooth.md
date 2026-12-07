@@ -17,6 +17,9 @@ Last updated: `2026.10.01`
 - The substitution is logged once when it starts: `input: <name> is
   Bluetooth; recording from <name>` (device names, no text).
 - No setting.
+- Since fork-024 the user can choose AirPods in the panel's « Micro »
+  row: then they record, the Mac's microphone covering their first half
+  second (`MicrophoneRelay`). Without a choice, this rule holds.
 
 ## 2. Rationale
 

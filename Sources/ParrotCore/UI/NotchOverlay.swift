@@ -45,10 +45,22 @@ final class NotchOverlay {
         offers.present = { [weak self] in self?.showOffers() }
         offers.dismiss = { [weak self] in self?.hide() }
         offers.isBusy = { [weak self] in self?.dictating ?? false }
-        offers.pointerInside = { [offers] in offers.pointerOnShown() }
+        // The pointer decides where clicks go: on the corrections they are
+        // the notch's, anywhere else they pass through to the apps below.
+        offers.pointerInside = { [weak self, offers] in
+            let inside = offers.pointerOnShown()
+            self?.notch.windowController?.window?.ignoresMouseEvents = !inside
+            return inside
+        }
         hover = NotchHover(pending: offers.pending, wanted: { [offers] in offers.mode == .none }) { [offers] in
             offers.pointerOnNotch()
         }
+    }
+
+    /// The microphone recording now (fork-024); shown only once the user
+    /// chose one in the panel.
+    func setSource(_ kind: Microphones.Kind?) {
+        clock.source = Microphones.chosen == nil ? nil : kind
     }
 
     /// Corrections just queued (fork-019): the newest comes out of the notch.
@@ -142,22 +154,26 @@ final class NotchOverlay {
         onNotch = true
         offers.onNotch = screen.auxiliaryTopLeftArea != nil
         Log.info("  notch: corrections shown (\(offers.onNotch ? "notch" : "floating card"))")
-        show(interactive: true) { await $0.expand(on: screen) }
+        show { await $0.expand(on: screen) }
     }
 
-    /// Runs a DynamicNotch transition, then makes its window click-through —
-    /// or, for the corrections, clickable without ever becoming key (its
-    /// buttons don't ask for it: `needsPanelToBecomeKey` is false, probed
-    /// 2026-11-19), so the field being corrected keeps the keyboard.
-    /// DynamicNotchKit builds a new window each time the notch appears, in
-    /// the synchronous start of the transition, so the window exists by the
-    /// time this main-queue block runs, before the animation ends.
-    private func show(interactive: Bool = false, _ transition: @escaping @MainActor (DynamicNotch<NotchExpandedView, NotchLeadingView, NotchTrailingView>) async -> Void) {
+    /// Runs a DynamicNotch transition, then makes its window click-through.
+    /// The window covers the top half of the screen's middle, whatever it
+    /// shows: clickable, it swallowed every click there, a veil over the
+    /// apps (the user, 2026-12-02). The corrections take clicks only while
+    /// the pointer is on them (`pointerInside`, read every 50 ms), and never
+    /// make the window key (their buttons don't ask for it:
+    /// `needsPanelToBecomeKey` is false, probed 2026-11-19), so the field
+    /// being corrected keeps the keyboard. DynamicNotchKit builds a new
+    /// window each time the notch appears, in the synchronous start of the
+    /// transition, so the window exists by the time this main-queue block
+    /// runs, before the animation ends.
+    private func show(_ transition: @escaping @MainActor (DynamicNotch<NotchExpandedView, NotchLeadingView, NotchTrailingView>) async -> Void) {
         let notch = notch
         Task { await transition(notch) }
         DispatchQueue.main.async {
             guard let window = notch.windowController?.window else { return }
-            window.ignoresMouseEvents = !interactive
+            window.ignoresMouseEvents = true
             (window as? NSPanel)?.becomesKeyOnlyIfNeeded = true
         }
     }
@@ -199,6 +215,9 @@ final class NotchClock: ObservableObject {
     /// Set on release: the time stops while transcribing.
     @Published private(set) var stoppedAt: Date?
     @Published var message = ""
+    /// The microphone recording, shown once the user chose one in the panel
+    /// (fork-024): the Mac's while the iPhone or the headset wakes, then theirs.
+    @Published var source: Microphones.Kind?
 
     func start() {
         startedAt = Date()
@@ -219,9 +238,24 @@ final class NotchClock: ObservableObject {
 struct NotchLeadingView: View {
     @ObservedObject var clock: NotchClock
 
+    static func symbol(_ source: Microphones.Kind) -> String {
+        switch source {
+        case .mac: return "laptopcomputer"
+        case .iPhone: return "iphone"
+        case .headset: return "headphones"
+        case .wired: return "mic"
+        }
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             RecordingDot(recording: clock.stoppedAt == nil)
+            if let source = clock.source {
+                Image(systemName: Self.symbol(source))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .contentTransition(.symbolEffect(.replace))
+            }
             TimelineView(.periodic(from: clock.startedAt, by: 1)) { context in
                 Text(NotchClock.elapsed((clock.stoppedAt ?? context.date).timeIntervalSince(clock.startedAt)))
                     .font(.system(size: 12, weight: .medium).monospacedDigit())

@@ -53,8 +53,13 @@ final class HALInput: CaptureInput {
     /// The input changed while idle; rebuild before the next start.
     private var stale = false
 
-    init(keepsPrepared: Bool) {
+    /// The input this unit is meant to record, read when a device changes:
+    /// the default input, or (fork-024) the one a relay started it for.
+    private let follows: () -> AudioDeviceID?
+
+    init(keepsPrepared: Bool, follows: @escaping () -> AudioDeviceID? = InputDevice.defaultInputID) {
         self.keepsPrepared = keepsPrepared
+        self.follows = follows
     }
 
     deinit {
@@ -164,7 +169,7 @@ final class HALInput: CaptureInput {
     private func inputChanged() {
         guard let built else { return }
         let recording = context?.isRecording == true
-        switch Self.classify(built: built, current: DeviceWatcher.snapshot(of: built.id)) {
+        switch Self.classify(built: built, current: DeviceWatcher.snapshot(of: built.id, defaultInput: follows())) {
         case .none:
             return
         case .route:
@@ -430,9 +435,9 @@ final class DeviceWatcher {
     }
 
     /// Reads the default input and `id`'s presence, rate and channels now.
-    static func snapshot(of id: AudioDeviceID) -> Snapshot {
+    static func snapshot(of id: AudioDeviceID, defaultInput: AudioDeviceID?) -> Snapshot {
         Snapshot(
-            defaultInput: InputDevice.defaultInputID(),
+            defaultInput: defaultInput,
             isAlive: isAlive(id),
             device: InputDevice(
                 sampleRate: InputDevice.nominalSampleRate(id),

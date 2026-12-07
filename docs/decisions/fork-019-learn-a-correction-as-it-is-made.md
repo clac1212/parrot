@@ -1,6 +1,6 @@
 # Fork ADR-019 :: Offering to learn a correction as the user makes it
 
-Last updated: `2026.11.19` · Status: **built**, to be judged by the user over a few days
+Last updated: `2026.12.02` · Status: **built**, to be judged by the user over a few days
 
 > The user fixes a word by hand in a pasted dictation ("pip" → "Peep"). Two
 > seconds after they stop typing, the correction comes out of the notch:
@@ -160,8 +160,15 @@ right model. The user chose it: « Oui, ça me va demander d'abord. »
   while dictating.
 - **Clickable without stealing the keyboard.** The indicator stays
   click-through. For corrections the notch's window takes clicks
-  (`ignoresMouseEvents = false`) but never becomes key, so the field being
-  corrected keeps the keyboard and `CorrectionWatch` keeps watching.
+  (`ignoresMouseEvents = false`) **only while the pointer is on the notch
+  or the rows**, read every 50 ms with the rest of the tracking, and never
+  becomes key, so the field being corrected keeps the keyboard and
+  `CorrectionWatch` keeps watching.
+  - DynamicNotchKit's window doesn't fit its content: it covers half the
+    screen's width and height, top centre. Clickable as a whole while a
+    correction showed, it swallowed every click there, a transparent veil
+    over the apps (the user, 2026-12-02). Shrinking the window instead
+    would fight the library's animations.
   - `becomesKeyOnlyIfNeeded`: a SwiftUI button doesn't ask for key
     (`needsPanelToBecomeKey` false, probed 2026-11-19).
   - The buttons sit in a nested hosting view that accepts the first click

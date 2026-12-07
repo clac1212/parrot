@@ -110,8 +110,11 @@ The corrections come out of DynamicNotchKit's window, which is a
 non-activating `NSPanel` that can become key (`canBecomeKey` is forced
 true in the library). Two settings make it clickable without stealing
 focus from the field being edited:
-- `ignoresMouseEvents = false` only while corrections show; the
-  indicator stays click-through.
+- `ignoresMouseEvents = false` only while corrections show **and the
+  pointer is on them** (`NotchOverlay`, from the 50 ms tracking); the
+  indicator stays click-through. The library's window is half the screen
+  wide and tall whatever it shows: clickable as a whole, it was a veil
+  that swallowed clicks over the apps (2026-12-02).
 - `becomesKeyOnlyIfNeeded = true`: a click makes the panel key only if the
   clicked view asks for it (`needsPanelToBecomeKey`). SwiftUI buttons
   don't (probed 2026-11-19).

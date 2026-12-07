@@ -46,7 +46,7 @@ package final class AudioCapture {
 
     package init(mode: CaptureMode = .standard) {
         self.mode = mode
-        self.input = mode.makeInput()
+        self.input = MicrophoneRelay.wrap(mode.makeInput(), mode: mode)  // fork-024
         input.prepareIdle()
     }
 
@@ -176,6 +176,7 @@ package final class AudioCapture {
         line += " · first buffer \(ms(stats.firstBufferDelay)) · \(stats.buffers) buffers · \(stats.inputFrames) frames"
         // fork-007: the built-in microphone stood in for a Bluetooth headset.
         if PreferredInput.lastChoiceReplacedBluetooth { line += " · headset connected" }
+        line += " · mic \(Microphones.logName(of: device.id))"  // fork-024
         if stats.conversionFailures > 0 {
             line += " · \(stats.conversionFailures) conversion failures"
         }

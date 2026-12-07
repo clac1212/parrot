@@ -211,6 +211,7 @@ struct StatusPanelView: View {
                     }
                 }
             }
+            MicrophoneRow(store: store)  // fork-024
             PanelDivider()
             PanelRow("Dictionnaire", icon: "character.book.closed") {
                 Button("Ouvrir") { Self.openDictionary() }

@@ -10,6 +10,16 @@ import Foundation
 enum PreferredInput {
     /// The device to record from, for `systemDefault`.
     static func choose(_ systemDefault: AudioDeviceID) -> AudioDeviceID {
+        // fork-024: the microphone chosen in the panel, while it is there.
+        if let chosen = Microphones.resolve(chosen: Microphones.chosen, available: Microphones.available()) {
+            _ = lastChoice.swap(0)
+            return chosen
+        }
+        return withoutPanel(systemDefault)
+    }
+
+    /// What macOS's input gives without the panel's choice: fork-007's rule.
+    static func withoutPanel(_ systemDefault: AudioDeviceID) -> AudioDeviceID {
         let substitute = choose(
             defaultIsBluetooth: isBluetooth(transportType(systemDefault)),
             builtIn: builtInInputID()
