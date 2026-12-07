@@ -63,7 +63,8 @@ the log.
   they didn't fix. Of the 6 entries learned since 2026-11-18, 5 had only
   Cohere's re-listening as evidence; 47 of 153 candidates judged were
   Cohere-only. Kept. Running it only when the Mac is idle is a possible
-  next step, not done.
+  next step, not done. — Removed five days later, at the user's call:
+  fork-025.
 
 ## 5. When to revisit
 

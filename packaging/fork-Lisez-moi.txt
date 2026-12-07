@@ -38,8 +38,8 @@ de 30 jours.
 
 IL APPREND TOUT SEUL
 
-Une fois par jour, quand ton Mac est branché, Parrot réécoute tes dictées et apprend les mots qu'il rate (il télécharge
-pour ça un second modèle, environ 2 Go, à la première fois).
+Une fois par jour, quand ton Mac est branché, Parrot relit les mots que
+tu as corrigés après une dictée et apprend ceux qu'il rate souvent.
 
 Pour décider quels mots apprendre, il demande à Claude Code, s'il est
 installé sur ton Mac et connecté (lance « claude » une fois dans le

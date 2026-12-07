@@ -62,7 +62,7 @@ step, so they won't feel complexity creep: **it's your job to push back.**
   - [fork-006](docs/decisions/fork-006-transcript-stays-on-clipboard.md) — the transcript stays on the clipboard after the paste
   - [fork-007](docs/decisions/fork-007-built-in-mic-over-bluetooth.md) — the built-in microphone instead of a Bluetooth one (AirPods lose the first ~0.55 s)
   - [fork-008](docs/decisions/fork-008-pause-media-while-dictating.md) — pause media while dictating, via the vendored MediaRemote adapter
-  - [fork-009](docs/decisions/fork-009-nightly-review.md) — learn from the day's dictations ("dreaming"), once a day when the Mac is free: re-listen, find recurring errors, propose dictionary entries
+  - [fork-009](docs/decisions/fork-009-nightly-review.md) — learn from the day's dictations ("dreaming"), once a day when the Mac is free: find recurring errors in the user's corrections, Claude judges, dictionary entries added
   - [fork-010](docs/decisions/fork-010-menu-bar-panel.md) — a French panel from the menu bar instead of the menu and Settings window
   - [fork-011](docs/decisions/fork-011-no-per-app-style.md) — **rejected**: per-app style (Slack, Mail…) — no local model fast and faithful enough yet
   - [fork-012](docs/decisions/fork-012-one-app-to-share.md) — one DMG to give to a friend: the app carries the review scripts and media adapter, Parakeet Ultra by default
@@ -78,6 +78,7 @@ step, so they won't feel complexity creep: **it's your job to push back.**
   - [fork-022](docs/decisions/fork-022-no-fluid-speech-pro.md) — **rejected**: FluidVoice's Fluid Speech Pro instead of Parakeet Ultra — about 2× the errors on the user's dictations, noisy or clean; Mini is English only
   - [fork-023](docs/decisions/fork-023-performance-pass.md) — at rest: the notch watches the mouse only while a correction waits (1.2 % → 0.015 % of a core while the mouse moves), SIGTERM quits cleanly (no orphaned media stream), an hourly `health:` line of the CPU used
   - [fork-024](docs/decisions/fork-024-microphone-in-the-panel.md) — a « Micro » row in the panel when there is a choice (the Mac, an iPhone through Continuity, AirPods, wired), picked by hand, never switched automatically: Parrot's choice only, held while the device is there; the Mac's microphone records until the chosen one gives sound (iPhone 1.9–3.6 s, AirPods ~0.6 s), the notch shows the source
+  - [fork-025](docs/decisions/fork-025-no-re-listening-at-night.md) — the nightly review no longer re-listens (Cohere removed: nothing learned lately, ~2 GB of memory and 2.1 GB of disk, the Mac slowed); Claude still judges the user's corrections and audits learned entries; the model and its transcripts deleted at the next review
 
 ## Commands
 

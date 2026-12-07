@@ -2,14 +2,15 @@ import AppKit
 import Foundation
 
 // The daily review (fork-009), a loop that needs nothing from the user:
-// `parrot dream prepare` re-listens to the corpus, lists recurring
-// substitutions and audits the entries it learned before; a judge (Claude)
-// classifies both; `parrot dream apply` adds the safe entries to the
-// dictionary, removes learned ones that did harm, and writes the report.
+// `parrot dream prepare` lists the words the user corrected after a paste
+// and audits the entries it learned before; a judge (Claude) classifies
+// both; `parrot dream apply` adds the safe entries to the dictionary,
+// removes learned ones that did harm, and writes the report. Nothing
+// re-listens to the audio any more (fork-025).
 
 extension Paths {
     /// `~/Library/Application Support/parrot/dream`: candidates, verdicts,
-    /// re-transcriptions, reports, dictionary backups, the job's scripts.
+    /// reports, dictionary backups, the job's scripts.
     package static var dream: URL { appSupport.appendingPathComponent("dream", isDirectory: true) }
 }
 
@@ -17,25 +18,18 @@ struct DreamCandidate: Codable, Equatable {
     struct Example: Codable, Equatable {
         var pasted: String?
         var final: String?
-        var reference: String?
     }
 
     var id: String
     var wrong: String
     var right: String
     var count: Int
-    var userEdits: Int
-    var referenceHits: Int
-    /// Dictations where the re-transcription disagreed but the user left
-    /// the pasted text as it was.
-    var userKept: Int
     var phonetic: Double
     var wrongIsFrenchWord: Bool
     var examples: [Example]
 
     enum CodingKeys: String, CodingKey {
         case id, wrong, right, count, phonetic, examples
-        case userEdits = "user_edits", referenceHits = "reference_hits", userKept = "user_kept"
         case wrongIsFrenchWord = "wrong_is_french_word"
     }
 
@@ -64,8 +58,6 @@ struct DreamDecisions: Codable {
 }
 
 package enum NightlyReview {
-    /// Re-transcriptions per night, so a first run on a large corpus ends.
-    static let maxReferencesPerRun = 200
     /// Candidates sent to the judge per night.
     static let maxCandidates = 40
     /// A judged pair is asked again once it has been seen this many times as
@@ -80,77 +72,64 @@ package enum NightlyReview {
     static let removeProbability = 0.7
     /// Days of corpus audio kept (the text records stay).
     static let retentionDays = 30
-    /// The model that re-listens at night (`CohereReference`).
-    static let referenceModel = "cohere-transcribe"
 
     static func key(wrong: String, right: String) -> String { "\(wrong.lowercased())→\(right)" }
 
     // MARK: - prepare
 
-    /// Re-transcribes what isn't yet, then writes `candidates.json`.
+    /// Writes `candidates.json`.
     package static func prepare() async throws {
         let dir = try Paths.prepareDirectory(Paths.dream)
+        removeReListener()
         let records = try CorpusRecord.all()
         Log.info("dream: \(records.count) dictations in the corpus")
-        try await reTranscribe(records)
-        let listened = try CorpusRecord.all()
-        pruneAudio(listened)
-        let candidates = try await MainActor.run { try buildCandidates(listened) }
-        let audits = buildAudits(listened, learned: Learned.load())
+        pruneAudio(records)
+        let candidates = try await MainActor.run { try buildCandidates(records) }
+        let audits = buildAudits(records, learned: Learned.load())
         let out = DreamCandidates(generated: ISO8601DateFormatter().string(from: Date()), candidates: candidates, audits: audits)
         try write(out, to: dir.appendingPathComponent("candidates.json"))
         Log.info("dream: \(candidates.count) candidates and \(audits.count) audits for the judge")
     }
 
-    private static func reTranscribe(_ records: [CorpusRecord]) async throws {
-        let missing = records.filter { $0.reference == nil && FileManager.default.fileExists(atPath: $0.wav.path) }
-            .prefix(maxReferencesPerRun)
-        guard !missing.isEmpty else { return }
-        let cohere = try await CohereReference.load()
-        let refs = try Paths.prepareDirectory(Paths.dream.appendingPathComponent("references", isDirectory: true))
-        for record in missing {
-            guard let audio = WAVReader.samples(record.wav), !audio.isEmpty else { continue }
-            let text = try await cohere.transcribe(audio)
-            let file = try Paths.preparePrivateFile(refs.appendingPathComponent(record.name + ".txt"))
-            try Data(text.utf8).write(to: file)
+    /// What the re-listener left until fork-025: Cohere's model (2.1 GB,
+    /// downloaded on the first run) and its transcripts of every dictation.
+    /// Gone at the first review after the update, on every Mac.
+    static func removeReListener() {
+        let leftovers = [
+            Paths.appSupport.appendingPathComponent("fluidaudio/cohere-transcribe", isDirectory: true),
+            Paths.dream.appendingPathComponent("references", isDirectory: true),
+        ]
+        for dir in leftovers where (try? FileManager.default.removeItem(at: dir)) != nil {
+            Log.info("dream: removed \(dir.lastPathComponent), left by the re-listener (fork-025)")
         }
-        Log.info("dream: re-transcribed \(missing.count) dictations with \(referenceModel)")
     }
 
     @MainActor
     static func buildCandidates(_ records: [CorpusRecord]) throws -> [DreamCandidate] {
         struct Tally {
             var wrong: String, right: String
-            var user = 0, reference = 0, kept = 0
+            var count = 0
             var examples: [DreamCandidate.Example] = []
         }
         var tallies: [String: Tally] = [:]
-        func note(_ sub: WordAlignment.Substitution, _ record: CorpusRecord, user: Bool) {
+        func note(_ sub: WordAlignment.Substitution, _ record: CorpusRecord) {
             let k = key(wrong: sub.wrong, right: sub.right)
             var t = tallies[k] ?? Tally(wrong: sub.wrong, right: sub.right)
-            if user { t.user += 1 } else if record.status == "unchanged" { t.kept += 1 } else { t.reference += 1 }
+            t.count += 1
             if t.examples.count < 3 {
                 t.examples.append(.init(
                     pasted: WordAlignment.excerpt(record.pasted, around: sub.wrong),
-                    final: record.final.flatMap { WordAlignment.excerpt($0, around: sub.right) },
-                    reference: record.reference.flatMap { WordAlignment.excerpt($0, around: sub.right) }
+                    final: record.final.flatMap { WordAlignment.excerpt($0, around: sub.right) }
                 ))
             }
             tallies[k] = t
         }
-        for record in records {
+        for record in records where record.status == "edited" {
+            guard let final = record.final else { continue }
             var seen = Set<String>()
-            if record.status == "edited", let final = record.final {
-                for sub in WordAlignment.substitutions(from: record.pasted, to: final)
-                where seen.insert("u" + key(wrong: sub.wrong, right: sub.right)).inserted {
-                    note(sub, record, user: true)
-                }
-            }
-            if let reference = record.reference {
-                for sub in WordAlignment.substitutions(from: record.pasted, to: reference)
-                where seen.insert("r" + key(wrong: sub.wrong, right: sub.right)).inserted {
-                    note(sub, record, user: false)
-                }
+            for sub in WordAlignment.substitutions(from: record.pasted, to: final)
+            where seen.insert(key(wrong: sub.wrong, right: sub.right)).inserted {
+                note(sub, record)
             }
         }
 
@@ -162,15 +141,13 @@ package enum NightlyReview {
 
         let kept = tallies.values.filter { t in
             let k = key(wrong: t.wrong, right: t.right)
-            let count = t.user + t.reference
-            guard t.user >= 1 || t.reference >= 2 else { return false }
             guard !mapped.contains(k), t.wrong.contains(where: \.isLetter) else { return false }
             // The user let it go when it was offered (fork-019).
             guard !refusals.dropped(k) else { return false }
-            if let judged = memory.entries[k], judged.verdict == VerdictMemory.removed || count < judged.count * reaskFactor { return false }
+            if let judged = memory.entries[k], judged.verdict == VerdictMemory.removed || t.count < judged.count * reaskFactor { return false }
             return true
         }
-        .sorted { ($0.user * 3 + $0.reference) > ($1.user * 3 + $1.reference) }
+        .sorted { $0.count > $1.count }
         .prefix(maxCandidates)
 
         return kept.enumerated().map { i, t in
@@ -179,8 +156,7 @@ package enum NightlyReview {
                                       inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
             }
             return DreamCandidate(
-                id: "c\(i + 1)", wrong: t.wrong, right: t.right, count: t.user + t.reference,
-                userEdits: t.user, referenceHits: t.reference, userKept: t.kept,
+                id: "c\(i + 1)", wrong: t.wrong, right: t.right, count: t.count,
                 phonetic: (FrenchPhonetics.similarity(t.wrong, t.right) * 100).rounded() / 100,
                 wrongIsFrenchWord: isWord, examples: t.examples
             )
@@ -190,8 +166,8 @@ package enum NightlyReview {
         // MARK: - audits
 
     /// The learned entries that fired in dictations where the user changed
-    /// the replaced word or the re-listener heard something else: evidence
-    /// that the entry may be doing harm, for the judge to keep or remove.
+    /// the replaced word: evidence that the entry may be doing harm, for the
+    /// judge to keep or remove.
     static func buildAudits(_ records: [CorpusRecord], learned: Learned) -> [DreamAudit] {
         var audits: [DreamAudit] = []
         for (key, entry) in learned.entries.sorted(by: { $0.key < $1.key }) {
@@ -199,25 +175,20 @@ package enum NightlyReview {
             for record in records {
                 guard let raw = record.raw, contains(raw, entry.wrong), contains(record.pasted, entry.right) else { continue }
                 audit.fired += 1
-                var evidence = false
+                var reverted = false
                 if record.status == "edited", let final = record.final {
-                    if contains(final, entry.right) { audit.userKept += 1 } else { audit.userReverted += 1; evidence = true }
+                    if contains(final, entry.right) { audit.userKept += 1 } else { audit.userReverted += 1; reverted = true }
                 } else if record.status == "unchanged" {
                     audit.userKept += 1
                 }
-                if let reference = record.reference, !contains(reference, entry.right) {
-                    audit.referenceDisagreed += 1
-                    evidence = true
-                }
-                if evidence, audit.examples.count < 3 {
+                if reverted, audit.examples.count < 3 {
                     audit.examples.append(.init(
                         pasted: WordAlignment.excerpt(record.pasted, around: entry.right),
-                        final: record.final.flatMap { WordAlignment.excerpt($0, around: entry.right) } ?? record.final.map { String($0.prefix(120)) },
-                        reference: record.reference.map { String($0.prefix(160)) }
+                        final: record.final.flatMap { WordAlignment.excerpt($0, around: entry.right) } ?? record.final.map { String($0.prefix(120)) }
                     ))
                 }
             }
-            if audit.userReverted + audit.referenceDisagreed > 0 { audits.append(audit) }
+            if audit.userReverted > 0 { audits.append(audit) }
         }
         return audits.enumerated().map { i, a in var a = a; a.id = "a\(i + 1)"; return a }
     }
@@ -229,14 +200,14 @@ package enum NightlyReview {
         return (0...(t.count - p.count)).contains { Array(t[$0..<($0 + p.count)]) == p }
     }
 
-    /// Audio older than `retentionDays` is deleted once re-listened to; the
-    /// text records stay, they are what the loop learns from.
+    /// Audio older than `retentionDays` is deleted; the text records stay,
+    /// they are what the loop learns from.
     static func pruneAudio(_ records: [CorpusRecord], now: Date = Date()) {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd_HH-mm-ss"
         var removed = 0
-        for record in records where record.reference != nil {
+        for record in records {
             guard let date = format.date(from: record.name),
                   now.timeIntervalSince(date) > Double(retentionDays) * 86_400,
                   (try? FileManager.default.removeItem(at: record.wav)) != nil
@@ -397,12 +368,11 @@ struct DreamAudit: Codable, Equatable {
     var fired = 0
     var userReverted = 0
     var userKept = 0
-    var referenceDisagreed = 0
     var examples: [DreamCandidate.Example] = []
 
     enum CodingKeys: String, CodingKey {
         case id, key, wrong, right, fired, examples
-        case userReverted = "user_reverted", userKept = "user_kept", referenceDisagreed = "reference_disagreed"
+        case userReverted = "user_reverted", userKept = "user_kept"
     }
 }
 
@@ -472,10 +442,9 @@ struct Proposal: Equatable {
     var example: String?
 
     /// "… nosamment … → … notamment …": what was pasted, then what the user
-    /// kept or the re-listener heard.
+    /// kept.
     static func example(_ e: DreamCandidate.Example) -> String {
-        let after = e.final ?? e.reference
-        return [e.pasted, after].compactMap { $0.map { "… \($0) …" } }.joined(separator: " → ")
+        [e.pasted, e.final].compactMap { $0.map { "… \($0) …" } }.joined(separator: " → ")
     }
 }
 
@@ -528,47 +497,21 @@ struct CorpusRecord {
     var pasted: String
     var final: String?
     var status: String
-    var reference: String?
     /// Parakeet's text before the dictionary (records since 2026-10-02).
     var raw: String?
 
     static func all() throws -> [CorpusRecord] {
         let dir = Paths.corpus
         let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-        let refs = Paths.dream.appendingPathComponent("references", isDirectory: true)
         return names.filter { $0.hasSuffix(".json") }.sorted().compactMap { file in
             let name = String(file.dropLast(5))
             guard let record = try? JSONDecoder().decode(CorrectionRecord.self, from: Data(contentsOf: dir.appendingPathComponent(file)))
             else { return nil }
-            let reference = try? String(contentsOf: refs.appendingPathComponent(name + ".txt"), encoding: .utf8)
             return CorpusRecord(
                 name: name, wav: dir.appendingPathComponent(name + ".wav"), pasted: record.pasted,
-                final: record.final, status: record.status.rawValue, reference: reference, raw: record.raw
+                final: record.final, status: record.status.rawValue, raw: record.raw
             )
         }
-    }
-}
-
-/// Reads the corpus' WAVs: 16-bit PCM mono, as `WAVWriter` writes them.
-enum WAVReader {
-    static func samples(_ url: URL) -> [Float]? {
-        guard let data = try? Data(contentsOf: url), data.count > 12,
-              data.prefix(4) == Data("RIFF".utf8)
-        else { return nil }
-        var offset = 12
-        while offset + 8 <= data.count {
-            let id = String(decoding: data[offset..<(offset + 4)], as: UTF8.self)
-            let size = Int(data[(offset + 4)..<(offset + 8)].withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) })
-            let body = offset + 8
-            if id == "data" {
-                let end = min(data.count, body + size)
-                return stride(from: body, to: end - 1, by: 2).map { i in
-                    Float(Int16(bitPattern: UInt16(data[i]) | UInt16(data[i + 1]) << 8)) / 32768
-                }
-            }
-            offset = body + size + (size % 2)
-        }
-        return nil
     }
 }
 
@@ -721,10 +664,10 @@ enum Report {
         }
         if !audits.isEmpty {
             let auditVerdicts = Dictionary(uniqueKeysWithValues: (main?.audits ?? []).map { ($0.id, $0) })
-            out += "## Mots appris vérifiés (\(audits.count))\n\n| Entrée | Appliquée | Défaite par toi | Cohere autrement | Verdict |\n|---|---|---|---|---|\n"
+            out += "## Mots appris vérifiés (\(audits.count))\n\n| Entrée | Appliquée | Défaite par toi | Verdict |\n|---|---|---|---|\n"
             for a in audits {
                 let v = auditVerdicts[a.id].map { "\($0.verdict) \(String(format: "%.2f", $0.probability))" } ?? "—"
-                out += "| \(a.wrong) → \(a.right) | \(a.fired) | \(a.userReverted) | \(a.referenceDisagreed) | \(v) |\n"
+                out += "| \(a.wrong) → \(a.right) | \(a.fired) | \(a.userReverted) | \(v) |\n"
             }
             out += "\n"
         }

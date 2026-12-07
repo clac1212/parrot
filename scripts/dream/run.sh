@@ -4,7 +4,8 @@
 # ran for 48 h — even while the Mac is in use: measured 2026-10-09, it
 # doesn't slow dictation enough to notice (fork-009). A `force` file skips
 # the checks.
-# prepare (Cohere re-listens) → judge (Claude) → apply. Journal: runs.jsonl.
+# prepare (the user's corrections, the learned entries' audits) → judge
+# (Claude) → apply. Journal: runs.jsonl. Nothing re-listens since fork-025.
 set -uo pipefail
 DREAM="$HOME/Library/Application Support/parrot/dream"
 BIN="$DREAM/bin"

@@ -1,6 +1,10 @@
 # Fork ADR-009 :: Learning at night ("dreaming")
 
-Last updated: `2026.10.02` · Status: **built** — a self-correcting loop, nothing asked of the user
+Last updated: `2026.12.07` · Status: **built** — a self-correcting loop, nothing asked of the user; **no re-listening since fork-025**
+
+> 2026-12-07: Cohere no longer re-listens (fork-025). The review learns
+> from the user's corrections and audits its entries; Claude still judges.
+> The sections below on re-listening are history.
 
 > Parrot gets better from use, not from rules written in advance, and the
 > user does nothing. Once a day a job reviews the dictations — the audio, what

@@ -17,7 +17,7 @@ Last updated: `2026.10.07` · Status: **built**, first DMG untested on another M
   called by `build-app.sh` before signing (one line there), puts in
   `Contents/Resources/fork`:
   - `dream/` — the daily review's scripts (fork-009)
-    (it only runs when its model is installed, fork-009 §6);
+    (it only runs when its judge is installed, fork-009 §6);
   - `mediaremote/` — the MediaRemote adapter (fork-008), compiled there and
     signed with the app's identity.
   `ForkResources.install()`, one line in `Daemon` before the panel, copies
@@ -68,8 +68,8 @@ Last updated: `2026.10.07` · Status: **built**, first DMG untested on another M
   text, stay on their Mac; the Lisez-moi says so. With Claude Code, short
   excerpts go to Anthropic under their account.
 - No updates: a new version is a new DMG.
-- First launch downloads Parakeet (603 MB); the first review downloads
-  Cohere (2.1 GB).
+- First launch downloads Parakeet (603 MB). (The first review downloaded
+  Cohere, 2.1 GB, until fork-025.)
 
 ## 4. When to Revisit
 
